@@ -1,0 +1,192 @@
+{
+ "trainingTypeId": 10,
+ "title": "strenght",
+ "description": "",
+ "trainingInterval": {
+  "children": [
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "0",
+     "intervalUnit": "1",
+     "intervalUnitValue": "180",
+     "alertRule": "3",
+     "alertRuleDetail": "2",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-5",
+     "actionType": 1394,
+     "actionName": "Resistance Band Diamond Push-Up",
+     "selfWeightType": 1,
+     "mainPositions": [
+      22,
+      23
+     ],
+     "subPositions": [
+      5,
+      6
+     ],
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "1",
+     "intervalUnit": "10",
+     "intervalUnitValue": "8",
+     "alertRule": "3",
+     "alertRuleDetail": "2",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-5",
+     "actionType": 5,
+     "actionName": "Bent Over Row",
+     "selfWeightType": 0,
+     "mainPositions": [
+      19,
+      20
+     ],
+     "subPositions": [
+      10,
+      11
+     ],
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "4",
+     "intervalUnit": "2",
+     "intervalUnitValue": "50",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-1",
+     "actionType": 70,
+     "actionName": "Barbell Deadlift",
+     "selfWeightType": 0,
+     "mainPositions": [
+      28,
+      29
+     ],
+     "subPositions": [
+      26,
+      27,
+      36,
+      37
+     ],
+     "intervalGuide": null
+    }
+   }
+  ],
+  "type": "PARENT",
+  "circleTimes": null,
+  "trainingInterval": null,
+  "childrenRoot": [
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "0",
+     "intervalUnit": "1",
+     "intervalUnitValue": "180",
+     "alertRule": "3",
+     "alertRuleDetail": "2",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-5",
+     "actionType": 1394,
+     "actionName": "Resistance Band Diamond Push-Up",
+     "selfWeightType": 1,
+     "mainPositions": [
+      22,
+      23
+     ],
+     "subPositions": [
+      5,
+      6
+     ],
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "1",
+     "intervalUnit": "10",
+     "intervalUnitValue": "8",
+     "alertRule": "3",
+     "alertRuleDetail": "2",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-5",
+     "actionType": 5,
+     "actionName": "Bent Over Row",
+     "selfWeightType": 0,
+     "mainPositions": [
+      19,
+      20
+     ],
+     "subPositions": [
+      10,
+      11
+     ],
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "4",
+     "intervalUnit": "2",
+     "intervalUnitValue": "50",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": "0-1",
+     "actionType": 70,
+     "actionName": "Barbell Deadlift",
+     "selfWeightType": 0,
+     "mainPositions": [
+      28,
+      29
+     ],
+     "subPositions": [
+      26,
+      27,
+      36,
+      37
+     ],
+     "intervalGuide": null
+    }
+   }
+  ],
+  "subTrainingTypeId": null,
+  "duration": null,
+  "round": null,
+  "restingTime": null,
+  "templateType": null
+ },
+ "target": null,
+ "difficulty": null,
+ "officialId": null,
+ "sourceType": null,
+ "blockWorkout": null,
+ "modalities": null,
+ "totalTime": null
+}

@@ -1,0 +1,152 @@
+{
+ "trainingTypeId": 8,
+ "title": "indoor fitness",
+ "description": "",
+ "trainingInterval": {
+  "children": [
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "0",
+     "intervalUnit": "2",
+     "intervalUnitValue": "50",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "1",
+     "intervalUnit": "8",
+     "intervalUnitValue": "8",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "4",
+     "intervalUnit": "8",
+     "intervalUnitValue": "8",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   }
+  ],
+  "type": "PARENT",
+  "circleTimes": null,
+  "trainingInterval": null,
+  "childrenRoot": [
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "0",
+     "intervalUnit": "2",
+     "intervalUnitValue": "50",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "1",
+     "intervalUnit": "8",
+     "intervalUnitValue": "8",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   },
+   {
+    "children": null,
+    "type": "NODE",
+    "circleTimes": null,
+    "trainingInterval": {
+     "intervalType": "4",
+     "intervalUnit": "8",
+     "intervalUnitValue": "8",
+     "alertRule": "0",
+     "alertRuleDetail": "0-0",
+     "lengthUnit": 0,
+     "intervalDesc": null,
+     "strengthWeight": null,
+     "actionType": null,
+     "actionName": null,
+     "selfWeightType": null,
+     "mainPositions": null,
+     "subPositions": null,
+     "intervalGuide": null
+    }
+   }
+  ],
+  "subTrainingTypeId": null,
+  "duration": null,
+  "round": null,
+  "restingTime": null,
+  "templateType": null
+ },
+ "target": null,
+ "difficulty": null,
+ "officialId": null,
+ "sourceType": null,
+ "blockWorkout": null,
+ "modalities": null,
+ "totalTime": null
+}

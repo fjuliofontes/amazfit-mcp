@@ -26,7 +26,8 @@ phone, root, or Bluetooth required.
 | `list_workout_templates()` | Structured workouts in the Zepp template library, steps rendered as text |
 | `get_workout_template(template_id)` | One template's steps, including the hidden copy a calendar entry runs |
 | `list_scheduled_workouts(from_date?, to_date?)` | Structured workouts on the training calendar (what syncs to the watch) |
-| `create_workout_template(title, steps, sport="outdoor_run", description="")` | **Writes.** Saves a structured workout (warm-up / repeats / cool-down; distance, time or lap-press steps; pace or HR alerts) to the template library |
+| `create_workout_template(title, steps, sport="outdoor_run", description="")` | **Writes.** Saves a structured workout (warm-up / repeats / cool-down; distance, time or lap-press steps; pace or HR alerts) to the template library. Sports: runs, cycling, indoor fitness, core, `strength` (reps, exercise, weight) and `pool_swim` (lengths) |
+| `search_exercises(query, limit=30)` | Strength exercises in the Zepp catalog by name, for a strength step's `exercise` |
 | `schedule_workout(day, title, steps, sport="outdoor_run", ..., if_exists="skip")` | **Writes.** Puts a structured workout on the training calendar for a day so it syncs to the watch. Same title already that day: `skip`, `replace` (to update a plan) or `add` |
 | `unschedule_workout(entry_id)` | **Writes.** Removes a calendar entry and its hidden template copy |
 | `delete_workout_template(template_id)` | **Writes.** Deletes a template from the library |

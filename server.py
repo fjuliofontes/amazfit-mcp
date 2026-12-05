@@ -307,6 +307,34 @@ def _unschedule(c: ZeppClient, entry: dict) -> dict:
     return {**s, "deleted": True, "template_copy_deleted": copy_deleted}
 
 
+_exercise_catalog: list[dict] | None = None
+
+
+def _exercises(c: ZeppClient, steps: list[dict] | None = None) -> list[dict] | None:
+    """The strength-exercise catalog, fetched once per process - and only
+    when `steps` name an exercise (always, if `steps` is None)."""
+    global _exercise_catalog
+    if steps is not None and not T.uses_exercises(steps):
+        return None
+    if _exercise_catalog is None:
+        _exercise_catalog = c.strength_exercises()
+    return _exercise_catalog
+
+
+@mcp.tool()
+def search_exercises(query: str, limit: int = 30) -> list[dict]:
+    """Find strength exercises in the Zepp catalog by name: every word of
+    `query` must appear (case-insensitive), e.g. "incline dumbbell".
+    Use a returned `name` or `id` as a strength step's "exercise"."""
+    words = query.lower().split()
+    out = []
+    for e in _exercises(client()) or []:
+        name = str(e.get("actionName") or "")
+        if e.get("actionType") and all(w in name.lower() for w in words):
+            out.append({"id": e["actionType"], "name": name, "bodyweight": e.get("selfWeightType") == 1})
+    return out[:limit]
+
+
 @mcp.tool()
 def list_workout_templates() -> list[dict]:
     """Structured workouts in the Zepp app's template library, with their
@@ -354,15 +382,23 @@ def create_workout_template(title: str, steps: list[dict], sport: str = "outdoor
     Writes to the account. Returns the stored template.
 
     steps: ordered list. Each item is either a step
-      {"type": "warmup"|"run"|"rest"|"recovery"|"cooldown",
+      {"type": "warmup"|"run"|"work"|"rest"|"recovery"|"cooldown" ("work" = "run"),
        "distance_m": 400 | "duration_s": 120 | neither (= until lap press),
        "pace": "3:35-3:45" (optional pace-alert range per km; "3:40" = +/-5 s),
        "hr": "120-145" (optional heart-rate alert range in bpm; not with pace),
        "note": "optional text shown on the watch"}
     or a repeat block {"repeat": 8, "steps": [<steps>]} (not nestable).
-    sport: "outdoor_run" (default), "treadmill" (time steps only), "track_run"."""
-    body = T.build_template(title, steps, sport=sport, description=description)
-    return T.template_summary(client().save_training_template(body))
+    sport: "outdoor_run" (default), "track_run", "outdoor_cycling" take
+    distance or time steps; "treadmill", "indoor_cycling", "indoor_fitness",
+    "core", "strength" take time steps; pace alerts are for runs only.
+    "strength" steps can also take "reps": 10 instead of a duration, and
+      "exercise": a name or id from search_exercises, "weight_kg": 42.5.
+    "pool_swim" steps take "lengths": 8 or "duration_s", and no alerts.
+    Strength, swim, cycling and core encodings are copied from a few
+    app-made templates: check the first one of each kind in the app."""
+    c = client()
+    body = T.build_template(title, steps, sport=sport, description=description, exercises=_exercises(c, steps))
+    return T.template_summary(c.save_training_template(body))
 
 
 @mcp.tool()
@@ -386,19 +422,28 @@ def schedule_workout(
     "replace" (unschedules it first - use this to update a plan), or "add".
 
     steps: ordered list. Each item is either a step
-      {"type": "warmup"|"run"|"rest"|"recovery"|"cooldown",
+      {"type": "warmup"|"run"|"work"|"rest"|"recovery"|"cooldown" ("work" = "run"),
        "distance_m": 400 | "duration_s": 120 | neither (= until lap press),
        "pace": "3:35-3:45" (optional pace-alert range per km; "3:40" = +/-5 s),
        "hr": "120-145" (optional heart-rate alert range in bpm; not with pace),
        "note": "optional text shown on the watch"}
     or a repeat block {"repeat": 8, "steps": [<steps>]} (not nestable).
-    sport: "outdoor_run" (default), "treadmill" (time steps only), "track_run"."""
+    sport: "outdoor_run" (default), "track_run", "outdoor_cycling" take
+    distance or time steps; "treadmill", "indoor_cycling", "indoor_fitness",
+    "core", "strength" take time steps; pace alerts are for runs only.
+    "strength" steps can also take "reps": 10 instead of a duration, and
+      "exercise": a name or id from search_exercises, "weight_kg": 42.5.
+    "pool_swim" steps take "lengths": 8 or "duration_s", and no alerts.
+    Strength, swim, cycling and core encodings are copied from a few
+    app-made templates: check the first one of each kind in the app."""
     if if_exists not in {"skip", "replace", "add"}:
         raise ZeppError("if_exists must be one of skip, replace, add")
     day_ = _date(day, date.today())
     c, tz = client(), _calendar_tz()
     # Validate before touching the account, so a bad plan can't half-replace.
-    body = T.build_template(title, steps, sport=sport, description=description, calendar_copy=True)
+    body = T.build_template(
+        title, steps, sport=sport, description=description, calendar_copy=True, exercises=_exercises(c, steps)
+    )
     slot = _clock(start_time)
     replaced = []
     if if_exists != "add":

@@ -449,6 +449,15 @@ class ZeppClient:
     def delete_training_template(self, template_id: int | str) -> None:
         self._delete(f"/users/training/templates/{template_id}")
 
+    def strength_exercises(self) -> list[dict]:
+        """The app's strength-exercise catalog (~1100 entries): `actionType`,
+        `actionName`, `selfWeightType`, `mainPositions`, `subPositions`."""
+        j = self._get("/sport/config/muscle", {"LANGUAGE": "en_US", "lang": "en_US"})
+        items = j if isinstance(j, list) else _extract_list(j)
+        if not items:
+            raise ZeppError("exercise catalog came back empty")
+        return items
+
     def training_calendar(self, from_ms: int, to_ms: int, limit: int = 100) -> list[dict]:
         """Raw training-calendar entries between two epoch-ms timestamps."""
         j = self._get(

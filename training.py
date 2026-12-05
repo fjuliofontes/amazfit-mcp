@@ -8,36 +8,60 @@ A template is a tree: a PARENT root whose children are NODE steps or CIRCLE
 repeat blocks (CIRCLE children are NODEs). Each NODE's `trainingInterval`:
 - intervalType: 0 warm-up, 1 work, 2 rest, 3 recovery, 4 cool-down
 - intervalUnit + intervalUnitValue (both strings): "0" distance in metres,
-  "1" time in seconds, "8" until the lap button is pressed (value "8")
+  "1" time in seconds, "8" until the lap button is pressed (value "8").
+  From app-made templates: "2" calories (kcal), "4" a heart-rate threshold
+  in bpm (reach it / drop to it - which one is unknown; "3" is presumably
+  the other), "6" pool lengths (pool swimming), "10" repetitions (strength).
 - alertRule + alertRuleDetail: "0" / "0-0" none; "1" / "<fast>-<slow>" pace
   range in seconds per km (e.g. "220-270" = 3:40-4:30/km); "2" / "<lo>-<hi>"
   step cadence in steps/min (the watch shows it as cadence - "2" only exists
   for running/walking sports); "3" / "<lo>-<hi>" heart-rate range in bpm
   ("3" is the only target strength/core/indoor-cycling support, per
-  `supportAlertRules` in /users/training/types); "9" / "<max>-<lo>-<hi>" HR
-  range as % of max HR (unverified)
+  `supportAlertRules` in /users/training/types) - the app also sends "3"
+  with a single number, taken to be a heart-rate zone; "4" / "<lo>-<hi>"
+  speed in km/h (cycling, inferred); "-1" for pool swimming, which has no
+  alerts; "9" / "<max>-<lo>-<hi>" HR range as % of max HR (unverified)
 
-Scheduling mirrors the app: save a copy of the template with `sourceType` 1,
-then add a calendar entry whose iCalendar body carries
-`X-TRAINING-TEMPLATE-ID` pointing at that copy. The watch picks it up from
-the calendar.
+Strength NODEs also name an exercise from the catalog at
+`GET /sport/config/muscle`: `actionType` (its id there), `actionName`,
+`selfWeightType` (1 = bodyweight), `mainPositions` / `subPositions` (muscle
+ids), copied from the catalog entry. Any strength NODE can carry a load in
+`strengthWeight`, "<tenths of a kg>-<mode>": "800-1" is 80 kg, "0-1" no
+load, and "0-5" is what the app sent for steps set to body weight.
 """
 
 from __future__ import annotations
 
+import difflib
 import re
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
-SPORTS = {"outdoor_run": 1, "treadmill": 2, "track_run": 22}
+SPORTS = {
+    "outdoor_run": 1,
+    "treadmill": 2,
+    "outdoor_cycling": 3,
+    "indoor_cycling": 4,
+    "indoor_fitness": 8,
+    "strength": 10,
+    "core": 12,
+    "pool_swim": 15,
+    "track_run": 22,
+}
 _SPORT_NAMES = {v: k for k, v in SPORTS.items()}
-# Treadmill templates don't support distance steps (per /users/training/types).
-_NO_DISTANCE = {SPORTS["treadmill"]}
+_RUNS = {SPORTS["outdoor_run"], SPORTS["treadmill"], SPORTS["track_run"]}
+_STRENGTH, _SWIM = SPORTS["strength"], SPORTS["pool_swim"]
+# Which sports take distance steps (`supportIntervalUnits` in /users/training/types).
+_DISTANCE = {SPORTS["outdoor_run"], SPORTS["track_run"], SPORTS["outdoor_cycling"]}
 
-STEP_TYPES = {"warmup": "0", "run": "1", "rest": "2", "recovery": "3", "cooldown": "4"}
-_STEP_NAMES = {v: k for k, v in STEP_TYPES.items()}
+# "work" is the same step as "run", for sports where "run" reads oddly.
+STEP_TYPES = {"warmup": "0", "run": "1", "work": "1", "rest": "2", "recovery": "3", "cooldown": "4"}
+_STEP_NAMES = {"0": "warmup", "1": "run", "2": "rest", "3": "recovery", "4": "cooldown"}
 
-_UNIT_DISTANCE, _UNIT_TIME, _UNIT_LAP = "0", "1", "8"
-_ALERT_NONE, _ALERT_PACE, _ALERT_CADENCE, _ALERT_HR = "0", "1", "2", "3"
+_UNIT_DISTANCE, _UNIT_TIME, _UNIT_CALORIES, _UNIT_LENGTHS, _UNIT_LAP, _UNIT_REPS = "0", "1", "2", "6", "8", "10"
+_ALERT_NONE, _ALERT_PACE, _ALERT_CADENCE, _ALERT_HR, _ALERT_SPEED = "0", "1", "2", "3", "4"
+_ALERT_SWIM = "-1"
+_WEIGHT_KG, _WEIGHT_BODY = "1", "5"  # the <mode> of strengthWeight
+_EXERCISE_KEYS = ("actionType", "actionName", "selfWeightType", "mainPositions", "subPositions")
 
 _PACE_RE = re.compile(r"^\s*(\d+):([0-5]\d)\s*$")
 _HR_RE = re.compile(r"^\s*(\d{2,3})\s*-\s*(\d{2,3})\s*$")
@@ -80,27 +104,60 @@ def parse_hr_range(hr: str) -> tuple[int, int]:
     return min(a, b), max(a, b)
 
 
-def _node(step: dict, sport_id: int) -> dict:
+def find_exercise(catalog: list[dict], exercise: int | str) -> dict:
+    """The catalog entry for an exercise name (case-insensitive, exact) or
+    `actionType` id. The catalog has ~1100 entries, some with repeated
+    names; the first match wins."""
+    want = str(exercise).strip()
+    for e in catalog:
+        if e.get("actionType") and (
+            str(e["actionType"]) == want or str(e.get("actionName", "")).lower() == want.lower()
+        ):
+            return e
+    names = [str(e.get("actionName")) for e in catalog if e.get("actionType")]
+    words = [w for w in re.split(r"\W+", want.lower()) if len(w) > 2]
+    near = [n for n in names if words and all(w in n.lower() for w in words)]
+    near = near or difflib.get_close_matches(want, names, n=8, cutoff=0.5)
+    hint = f"; similar: {', '.join(sorted(set(near))[:8])}" if near else ""
+    raise TemplateError(f"No exercise {exercise!r} in the Zepp catalog{hint}")
+
+
+def _amount(step: dict, sport_id: int) -> tuple[str, int]:
+    given = [k for k in ("distance_m", "duration_s", "reps", "lengths") if step.get(k)]
+    if len(given) > 1:
+        raise TemplateError(f"A step takes one of {', '.join(given)}, not several")
+    if not given:
+        return _UNIT_LAP, 8
+    key = given[0]
+    sport = _SPORT_NAMES[sport_id]
+    if key == "distance_m" and sport_id not in _DISTANCE:
+        raise TemplateError(f"{sport} steps can't use distance_m")
+    if key == "reps" and sport_id != _STRENGTH:
+        raise TemplateError("reps are only for strength steps")
+    if key == "lengths" and sport_id != _SWIM:
+        raise TemplateError("lengths are only for pool_swim steps")
+    unit = {"distance_m": _UNIT_DISTANCE, "duration_s": _UNIT_TIME, "reps": _UNIT_REPS, "lengths": _UNIT_LENGTHS}[key]
+    value = int(step[key])
+    if value <= 0:
+        raise TemplateError(f"{key} must be positive")
+    return unit, value
+
+
+def _node(step: dict, sport_id: int, catalog: list[dict] | None = None) -> dict:
     kind = step.get("type")
     if kind not in STEP_TYPES:
         raise TemplateError(f"Step type must be one of {sorted(STEP_TYPES)}, got {kind!r}")
-    distance, duration = step.get("distance_m"), step.get("duration_s")
-    if distance and duration:
-        raise TemplateError("A step takes distance_m or duration_s, not both")
-    if distance:
-        if sport_id in _NO_DISTANCE:
-            raise TemplateError("Treadmill steps can't use distance_m; use duration_s")
-        unit, value = _UNIT_DISTANCE, int(distance)
-    elif duration:
-        unit, value = _UNIT_TIME, int(duration)
-    else:
-        unit, value = _UNIT_LAP, 8
-    if value <= 0:
-        raise TemplateError("distance_m / duration_s must be positive")
+    unit, value = _amount(step, sport_id)
 
     alert, detail, desc = _ALERT_NONE, "0-0", step.get("note") or None
+    if sport_id == _SWIM:
+        alert = _ALERT_SWIM
     if step.get("pace") and step.get("hr"):
         raise TemplateError("A step takes a pace or an hr alert, not both")
+    if step.get("pace") and sport_id not in _RUNS:
+        raise TemplateError("pace alerts are only for running sports")
+    if step.get("hr") and sport_id == _SWIM:
+        raise TemplateError("pool_swim steps don't support alerts")
     if step.get("hr"):
         lo, hi = parse_hr_range(step["hr"])
         alert, detail = _ALERT_HR, f"{lo}-{hi}"
@@ -108,6 +165,25 @@ def _node(step: dict, sport_id: int) -> dict:
         fast, slow = parse_pace_range(step["pace"])
         alert, detail = _ALERT_PACE, f"{fast}-{slow}"
         desc = desc or f"{_fmt_pace(fast)} - {_fmt_pace(slow)}"
+
+    action = dict.fromkeys(_EXERCISE_KEYS)
+    weight = None
+    if step.get("weight_kg") is not None:
+        if sport_id != _STRENGTH:
+            raise TemplateError("weight_kg is only for strength steps")
+        tenths = round(float(step["weight_kg"]) * 10)
+        if tenths < 0 or abs(tenths - float(step["weight_kg"]) * 10) > 1e-6:
+            raise TemplateError("weight_kg must be non-negative, in steps of 0.1 kg")
+        weight = f"{tenths}-{_WEIGHT_KG}"
+    if step.get("exercise") is not None:
+        if sport_id != _STRENGTH:
+            raise TemplateError("exercise is only for strength steps")
+        if catalog is None:
+            raise TemplateError("Naming an exercise needs the Zepp exercise catalog")
+        entry = find_exercise(catalog, step["exercise"])
+        action = {k: entry.get(k) for k in _EXERCISE_KEYS}
+        if weight is None:
+            weight = f"0-{_WEIGHT_BODY if entry.get('selfWeightType') == 1 else _WEIGHT_KG}"
 
     return {
         "children": None,
@@ -121,20 +197,16 @@ def _node(step: dict, sport_id: int) -> dict:
             "alertRuleDetail": detail,
             "lengthUnit": 0,
             "intervalDesc": desc,
-            "strengthWeight": None,
-            "actionType": None,
-            "actionName": None,
-            "selfWeightType": None,
-            "mainPositions": None,
-            "subPositions": None,
+            "strengthWeight": weight,
+            **action,
             "intervalGuide": None,
         },
     }
 
 
-def _item(step: dict, sport_id: int, nested: bool = False) -> dict:
+def _item(step: dict, sport_id: int, catalog: list[dict] | None = None, nested: bool = False) -> dict:
     if "repeat" not in step:
-        return _node(step, sport_id)
+        return _node(step, sport_id, catalog)
     if nested:
         raise TemplateError("Repeat blocks can't be nested")
     times, inner = step.get("repeat"), step.get("steps") or []
@@ -143,18 +215,31 @@ def _item(step: dict, sport_id: int, nested: bool = False) -> dict:
     if not inner:
         raise TemplateError("A repeat block needs at least one step")
     return {
-        "children": [_item(s, sport_id, nested=True) for s in inner],
+        "children": [_item(s, sport_id, catalog, nested=True) for s in inner],
         "type": "CIRCLE",
         "circleTimes": times,
         "trainingInterval": None,
     }
 
 
+def uses_exercises(steps: list[dict]) -> bool:
+    """Whether any step names an exercise, i.e. the catalog is needed."""
+    return any(
+        s.get("exercise") is not None or uses_exercises(s.get("steps") or []) for s in steps if isinstance(s, dict)
+    )
+
+
 def build_template(
-    title: str, steps: list[dict], sport: str = "outdoor_run", description: str = "", calendar_copy: bool = False
+    title: str,
+    steps: list[dict],
+    sport: str = "outdoor_run",
+    description: str = "",
+    calendar_copy: bool = False,
+    exercises: list[dict] | None = None,
 ) -> dict:
     """Request body for `PUT /users/training/templates`. `calendar_copy`
-    marks it as the per-entry copy the app makes when scheduling."""
+    marks it as the per-entry copy the app makes when scheduling.
+    `exercises` is the catalog strength steps look their exercise up in."""
     if sport not in SPORTS:
         raise TemplateError(f"sport must be one of {sorted(SPORTS)}, got {sport!r}")
     if not title.strip():
@@ -162,7 +247,7 @@ def build_template(
     if not steps:
         raise TemplateError("steps is empty")
     sport_id = SPORTS[sport]
-    children = [_item(s, sport_id) for s in steps]
+    children = [_item(s, sport_id, exercises) for s in steps]
     return {
         "trainingTypeId": sport_id,
         "title": title,
@@ -222,8 +307,9 @@ def build_calendar_entry(
 # ---- reading back -------------------------------------------------------
 
 
-def _describe_node(ti: dict) -> str:
+def _describe_node(ti: dict, work: str = "run") -> str:
     kind = _STEP_NAMES.get(str(ti.get("intervalType")), f"type {ti.get('intervalType')}")
+    kind = work if kind == "run" else kind
     unit, value = str(ti.get("intervalUnit")), ti.get("intervalUnitValue")
     if unit == _UNIT_DISTANCE:
         v = int(value)
@@ -233,9 +319,20 @@ def _describe_node(ti: dict) -> str:
         amount = f"{m} min" + (f" {s} s" if s else "") if m else f"{s} s"
     elif unit == _UNIT_LAP:
         amount = "until lap press"
+    elif unit == _UNIT_REPS:
+        amount = f"{value} reps"
+    elif unit == _UNIT_LENGTHS:
+        amount = f"{value} lengths"
+    elif unit == _UNIT_CALORIES:
+        amount = f"{value} kcal"
     else:
         amount = f"unit {unit}={value}"
     out = f"{kind} {amount}"
+    if ti.get("actionName"):
+        out = f"{kind} {ti['actionName']} {amount}"
+    tenths, _, mode = str(ti.get("strengthWeight") or "").partition("-")
+    if mode == _WEIGHT_KG and tenths.isdigit() and int(tenths):
+        out += f" @ {int(tenths) / 10:g} kg"
     rule, parts = str(ti.get("alertRule")), str(ti.get("alertRuleDetail", "")).split("-")
     numeric = all(p.isdigit() for p in parts)
     if rule == _ALERT_PACE and len(parts) == 2 and numeric:
@@ -246,21 +343,26 @@ def _describe_node(ti: dict) -> str:
         out += f" @ cadence {parts[0]}-{parts[1]} spm"
     elif rule == "9" and len(parts) == 3 and numeric:
         out += f" @ HR {parts[1]}-{parts[2]}% of max {parts[0]}"
-    elif rule not in ("0", "None"):
+    elif rule == _ALERT_HR and len(parts) == 1 and numeric:
+        out += f" @ HR zone {parts[0]}"
+    elif rule == _ALERT_SPEED and len(parts) == 2 and numeric:
+        out += f" @ {parts[0]}-{parts[1]} km/h"
+    elif rule not in ("0", "-1", "None"):
         out += f" (alert {rule}: {ti.get('alertRuleDetail')})"
     if ti.get("intervalDesc"):
         out += f" - {ti['intervalDesc']}"
     return out
 
 
-def describe_steps(root: dict | None) -> list[str]:
+def describe_steps(root: dict | None, work: str = "run") -> list[str]:
+    """Steps as text. `work` names the main step type ("run" or "work")."""
     out = []
     for c in (root or {}).get("children") or []:
         if c.get("type") == "CIRCLE":
-            inner = ", ".join(_describe_node(n.get("trainingInterval") or {}) for n in c.get("children") or [])
+            inner = ", ".join(_describe_node(n.get("trainingInterval") or {}, work) for n in c.get("children") or [])
             out.append(f"{c.get('circleTimes')}x [{inner}]")
         elif c.get("type") == "NODE":
-            out.append(_describe_node(c.get("trainingInterval") or {}))
+            out.append(_describe_node(c.get("trainingInterval") or {}, work))
     return out
 
 
@@ -272,7 +374,9 @@ def template_summary(t: dict) -> dict:
         "description": t.get("description") or None,
         "sport": _SPORT_NAMES.get(sport_id, f"type {sport_id}"),
         "calendar_copy": t.get("sourceType") == 1,
-        "steps": describe_steps(t.get("trainingIntervals") or t.get("trainingInterval")),
+        "steps": describe_steps(
+            t.get("trainingIntervals") or t.get("trainingInterval"), "run" if sport_id in _RUNS else "work"
+        ),
     }
 
 
