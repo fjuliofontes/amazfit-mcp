@@ -62,6 +62,7 @@ SPORT_NAMES: dict[int, str] = {
     42: "snowboarding",
     47: "mountain biking",
     49: "strength training",
+    52: "strength training",
     60: "yoga",
     70: "rock climbing",
     71: "ballet",
@@ -532,6 +533,14 @@ def event_date(item: dict) -> str | None:
     return datetime.fromtimestamp(ts / 1000, tz=_tz(tzname)).date().isoformat()
 
 
+def _byte(v, zero_ok: bool = True):
+    """Readiness fields are single bytes where 255 means 'no reading'."""
+    n = _num(v, int)
+    if n is None or n == 255 or (n == 0 and not zero_ok):
+        return None
+    return n
+
+
 def readiness(items: list[dict]) -> dict[str, dict]:
     """Readiness/recovery per day. The API returns both a watch-computed
     and an app-computed (`deviceId: app`) score per day with slightly
@@ -545,23 +554,22 @@ def readiness(items: list[dict]) -> dict[str, dict]:
             best[d] = it
     out = {}
     for d, it in best.items():
-        afib = _num(it.get("afibScore"), int)
         out[d] = _clean(
             {
-                "readiness_score": _num(it.get("rdnsScore"), int),
-                "overnight_hrv_ms": _pos(it.get("sleepHRV"), int),
-                "hrv_baseline_ms": _pos(it.get("hrvBaseline"), int),
-                "hrv_score": _num(it.get("hrvScore"), int),
-                "sleeping_rhr": _pos(it.get("sleepRHR"), int),
-                "rhr_baseline": _pos(it.get("rhrBaseline"), int),
-                "rhr_score": _num(it.get("rhrScore"), int),
-                "skin_temp_score": _num(it.get("skinTempScore"), int),
-                "physical_recovery_score": _num(it.get("phyScore"), int),
-                "physical_baseline": _num(it.get("phyBaseline"), int),
-                "mental_recovery_score": _num(it.get("mentScore"), int),
-                "mental_baseline": _num(it.get("mentBaseLine"), int),
-                "breathing_score": _num(it.get("ahiScore"), int),
-                "afib_score": afib if afib is not None and afib != 255 else None,
+                "readiness_score": _byte(it.get("rdnsScore")),
+                "overnight_hrv_ms": _byte(it.get("sleepHRV"), zero_ok=False),
+                "hrv_baseline_ms": _byte(it.get("hrvBaseline"), zero_ok=False),
+                "hrv_score": _byte(it.get("hrvScore")),
+                "sleeping_rhr": _byte(it.get("sleepRHR"), zero_ok=False),
+                "rhr_baseline": _byte(it.get("rhrBaseline"), zero_ok=False),
+                "rhr_score": _byte(it.get("rhrScore")),
+                "skin_temp_score": _byte(it.get("skinTempScore")),
+                "physical_recovery_score": _byte(it.get("phyScore")),
+                "physical_baseline": _byte(it.get("phyBaseline")),
+                "mental_recovery_score": _byte(it.get("mentScore")),
+                "mental_baseline": _byte(it.get("mentBaseLine")),
+                "breathing_score": _byte(it.get("ahiScore")),
+                "afib_score": _byte(it.get("afibScore")),
                 "computed_by": "app" if it.get("deviceId") == "app" else "watch",
             }
         )
@@ -652,3 +660,59 @@ def date_range_ms(from_date: str, to_date: str) -> tuple[int, int]:
     start = datetime.combine(date.fromisoformat(from_date), datetime.min.time(), tzinfo=tz)
     end = datetime.combine(date.fromisoformat(to_date), datetime.max.time(), tzinfo=tz)
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+
+def hr_minutes(day: dict) -> dict:
+    """Per-minute heart rate for one local day from `band_detail`: 1440 slots,
+    None where the watch had no reading (0, 254, 255)."""
+    raw = day.get("hr_bytes") or b""
+    vals = [int(b) if 30 < b < 230 else None for b in raw[:1440]]
+    vals += [None] * (1440 - len(vals))
+    valid = [v for v in vals if v is not None]
+    return _clean(
+        {
+            "date": day.get("date"),
+            "coverage_min": len(valid),
+            "min_hr": min(valid) if valid else None,
+            "max_hr": max(valid) if valid else None,
+            "hr": vals,
+        }
+    )
+
+
+def hrv_nights(items: list[dict], tz: tzinfo | None = None, gap_min: int = 180) -> list[dict]:
+    """Regroup per-minute RMSSD samples into nights. The API returns one item
+    per calendar day, so a night that crosses midnight arrives split in two;
+    here samples are merged and cut wherever there is a gap over `gap_min`.
+    Each night is dated by the local day of its last sample."""
+    tz = tz or local_tz()
+    points: dict[int, int] = {}
+    for item in items:
+        start = _num(item.get("start_ms"), int) or 0
+        for smp in item.get("samples") or []:
+            hrv = _num(smp.get("hrv"), int)
+            off = _num(smp.get("s"), int)
+            if hrv is None or off is None or hrv <= 0:
+                continue
+            points[start + off] = hrv
+    nights: list[list[tuple[int, int]]] = []
+    for ms in sorted(points):
+        if not nights or ms - nights[-1][-1][0] > gap_min * 60_000:
+            nights.append([])
+        nights[-1].append((ms, points[ms]))
+    out = []
+    for night in nights:
+        samples = [
+            {"t": datetime.fromtimestamp(ms / 1000, tz).isoformat(timespec="minutes"), "rmssd": hrv}
+            for ms, hrv in night
+        ]
+        out.append(
+            {
+                "date": datetime.fromtimestamp(night[-1][0] / 1000, tz).date().isoformat(),
+                "start": samples[0]["t"],
+                "end": samples[-1]["t"],
+                "n": len(samples),
+                "samples": samples,
+            }
+        )
+    return out

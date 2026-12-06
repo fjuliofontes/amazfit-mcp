@@ -23,6 +23,8 @@ phone, root, or Bluetooth required.
 | `get_workout_track(trackid, max_points=200, fields?)` | Decoded, downsampled time series: lat/lon, altitude, HR, speed, distance, cadence, stride, power, stroke rate |
 | `get_daily_summary(from_date?, to_date?, include_sleep_stages=false)` | Per-day steps, distance, calories, goal, and sleep (bed/wake time, deep/light/REM/awake, score, resting HR) |
 | `get_health_metrics(from_date?, to_date?, metrics?, include_stress_series=false)` | Per-day readiness (score, overnight HRV, sleeping RHR, baselines, physical/mental recovery), PAI, stress, overnight SpO2/ODI |
+| `get_heart_rate_minutes(from_date?, to_date?)` | All-day heart rate, one sample per minute (1440 per local day), with coverage, min and max |
+| `get_hrv_samples(from_date?, to_date?)` | Overnight HRV (RMSSD, ms), one sample per minute of sleep, per night |
 | `list_workout_templates()` | Structured workouts in the Zepp template library, steps rendered as text |
 | `get_workout_template(template_id)` | One template's steps, including the hidden copy a calendar entry runs |
 | `list_scheduled_workouts(from_date?, to_date?)` | Structured workouts on the training calendar (what syncs to the watch) |

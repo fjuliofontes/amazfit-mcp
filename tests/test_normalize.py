@@ -135,3 +135,14 @@ def test_readiness_keeps_latest_update_per_day():
     ]
     r = N.readiness(items)
     assert r == {"2026-09-24": {"readiness_score": 79, "overnight_hrv_ms": 47, "computed_by": "app"}}
+
+
+def test_readiness_drops_255_no_reading_values():
+    item = {
+        "subType": "watch_score", "timestamp": "1790204400000", "timezoneId": "Europe/Lisbon",
+        "rdnsScore": "65", "sleepHRV": "255", "hrvScore": "255", "hrvBaseline": "61", "sleepRHR": "60",
+        "phyScore": "255", "mentScore": "255", "skinTempScore": "255", "afibScore": "255", "deviceId": "watch",
+    }  # fmt: skip
+    assert N.readiness([item]) == {
+        "2026-09-24": {"readiness_score": 65, "hrv_baseline_ms": 61, "sleeping_rhr": 60, "computed_by": "watch"}
+    }
