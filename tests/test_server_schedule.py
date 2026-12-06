@@ -27,6 +27,13 @@ class FakeClient:
         self.templates[self.next_id] = t
         return t
 
+    def update_training_template(self, template_id, body):
+        tid = int(template_id)
+        t = {**body, "id": tid, "sourceType": self.templates[tid]["sourceType"]}
+        t["trainingIntervals"] = t.pop("trainingInterval")
+        self.templates[tid] = t
+        return t
+
     def add_calendar_entry(self, entry):
         e = {**entry, "id": f"E{len(self.entries) + 1}"}
         self.entries.append(e)
@@ -48,6 +55,15 @@ def fake(monkeypatch):
 
 
 STEPS = [{"type": "run", "distance_m": 5000, "hr": "120-145"}]
+
+
+def test_update_template_in_place(fake):
+    created = server.create_workout_template("Lib", STEPS)
+    tid = created["id"]
+    out = server.update_workout_template(str(tid), "Lib 2", [{"type": "run", "duration_s": 1800}])
+    assert out["id"] == tid and out["title"] == "Lib 2"
+    assert out["steps"] == ["run 30 min"]
+    assert fake.templates[tid]["title"] == "Lib 2"
 
 
 def test_schedule_skip_then_replace(fake):

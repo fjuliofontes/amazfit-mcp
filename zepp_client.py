@@ -245,6 +245,9 @@ class ZeppClient:
     def _put(self, path: str, body: dict) -> dict:
         return self._request("PUT", path, body=body)
 
+    def _post(self, path: str, body: dict) -> dict:
+        return self._request("POST", path, body=body)
+
     def _delete(self, path: str) -> dict:
         return self._request("DELETE", path)
 
@@ -444,6 +447,15 @@ class ZeppClient:
         j = self._put("/users/training/templates", template)
         if not isinstance(j, dict) or not j.get("id"):
             raise ZeppError(f"saving template failed: {str(j)[:200]}")
+        return j
+
+    def update_training_template(self, template_id: int | str, template: dict) -> dict:
+        """Replace an existing template in place. The app uses POST (not PUT)
+        on the collection item; discovered in the decompiled app, not yet
+        exercised with a template made by this client."""
+        j = self._post(f"/users/training/templates/{template_id}", template)
+        if not isinstance(j, dict) or not j.get("id"):
+            raise ZeppError(f"updating template failed: {str(j)[:200]}")
         return j
 
     def delete_training_template(self, template_id: int | str) -> None:

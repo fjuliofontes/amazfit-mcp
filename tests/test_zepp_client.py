@@ -40,6 +40,13 @@ class FakeHttp:
             raise resp
         return resp
 
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.calls.append((url, headers, json))
+        resp = self.responses.pop(0)
+        if isinstance(resp, Exception):
+            raise resp
+        return resp
+
 
 def make_client(tmp_path, responses, **kw):
     c = ZeppClient("me@example.com", "pw", token_cache=tmp_path / "auth.json", retry_base_delay=0, **kw)
@@ -165,6 +172,15 @@ def test_calendar_delete_checks_code(tmp_path, monkeypatch):
     assert c._http.calls[0][0].endswith("/users/42/training/calendar/01ABC")
     with pytest.raises(ZeppError):
         c.delete_calendar_entry("01DEF")
+
+
+def test_template_update_posts_to_the_item(tmp_path, monkeypatch):
+    # The app updates in place with POST on the item, not PUT on the collection.
+    monkeypatch.setattr(zepp_client, "_web_login", lambda *a: ("t", "42"))
+    c = make_client(tmp_path, [FakeResponse(body={"id": 123, "title": "x"})])
+    assert c.update_training_template(123, {"title": "x"})["id"] == 123
+    url, _, body = c._http.calls[0]
+    assert url.endswith("/users/training/templates/123") and body == {"title": "x"}
 
 
 def test_training_templates_by_id(tmp_path, monkeypatch):

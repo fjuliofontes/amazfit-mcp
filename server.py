@@ -336,6 +336,14 @@ def search_exercises(query: str, limit: int = 30) -> list[dict]:
 
 
 @mcp.tool()
+def list_workout_sports() -> list[dict]:
+    """Sports a structured workout can be built for, with the step amounts
+    and alert types each one accepts (from Zepp's sport-type config). Use
+    this when planning a workout so the steps fit the target sport."""
+    return T.sport_capabilities()
+
+
+@mcp.tool()
 def list_workout_templates() -> list[dict]:
     """Structured workouts in the Zepp app's template library, with their
     steps rendered as text. (The hidden per-entry copies that calendar
@@ -383,22 +391,45 @@ def create_workout_template(title: str, steps: list[dict], sport: str = "outdoor
 
     steps: ordered list. Each item is either a step
       {"type": "warmup"|"run"|"work"|"rest"|"recovery"|"cooldown" ("work" = "run"),
-       "distance_m": 400 | "duration_s": 120 | neither (= until lap press),
-       "pace": "3:35-3:45" (optional pace-alert range per km; "3:40" = +/-5 s),
-       "hr": "120-145" (optional heart-rate alert range in bpm; not with pace),
+       one amount: "distance_m": 400 | "duration_s": 120 | "calories": 300 |
+         "hr_below": 130 ("until HR drops below", bpm) | "hr_above": 150
+         ("until HR rises above") | "strokes": 250 (rowing) | "lengths": 8
+         (pool) | "jumps": 1000 (jump rope) | "laps": 8 (track) | "reps": 10
+         (strength); none = until the lap button is pressed,
+       at most one alert: "pace": "3:35-3:45" (runs; "3:40" = +/-5 s),
+         "hr": "120-145" (bpm), "hr_zone": 4, "cadence": "170-180" (runs/walks),
+         "speed": "15-25" (km/h, cycling), "rowing_spm": "20-35",
+         "power": "150-250" (W, e-bikes/newer cycling), or a percentage range
+         written "<anchor>-<low>-<high>": "pct_lthr": "170-95-105",
+         "pct_lt_pace": "4:32-95-105" (anchor pace; seconds also accepted), "pct_max_hr":
+         "185-70-80", "pct_reserve_hr": "130-70-80",
        "note": "optional text shown on the watch"}
     or a repeat block {"repeat": 8, "steps": [<steps>]} (not nestable).
-    sport: "outdoor_run" (default), "track_run", "outdoor_cycling" take
-    distance or time steps; "treadmill", "indoor_cycling", "indoor_fitness",
-    "core", "strength" take time steps; pace alerts are for runs only.
-    "strength" steps can also take "reps": 10 instead of a duration, and
-      "exercise": a name or id from search_exercises, "weight_kg": 42.5.
-    "pool_swim" steps take "lengths": 8 or "duration_s", and no alerts.
-    Strength, swim, cycling and core encodings are copied from a few
-    app-made templates: check the first one of each kind in the app."""
+    sport: see list_workout_sports for the full list and what each accepts.
+    Strength steps can also take "exercise": a name or id from
+    search_exercises, and one of "weight_kg": 42.5, "weight_lb": 100,
+    "weight_rm": 8, "weight_rpe": 8 or "bodyweight": true.
+    Steps take only amounts/alerts their sport supports; anything else is
+    rejected before the account is touched."""
     c = client()
     body = T.build_template(title, steps, sport=sport, description=description, exercises=_exercises(c, steps))
     return T.template_summary(c.save_training_template(body))
+
+
+@mcp.tool()
+def update_workout_template(
+    template_id: str, title: str, steps: list[dict], sport: str = "outdoor_run", description: str = ""
+) -> dict:
+    """Replace a template in the Zepp app's library in place, keeping its id
+    (so anything pointing at it keeps working). Writes to the account.
+    Same `steps` / `sport` format as create_workout_template; see
+    list_workout_sports for what each sport accepts.
+
+    This uses the app's own update call (POST on the template), discovered
+    from the app; it has not yet been checked on the watch."""
+    c = client()
+    body = T.build_template(title, steps, sport=sport, description=description, exercises=_exercises(c, steps))
+    return T.template_summary(c.update_training_template(template_id, body))
 
 
 @mcp.tool()
@@ -423,19 +454,26 @@ def schedule_workout(
 
     steps: ordered list. Each item is either a step
       {"type": "warmup"|"run"|"work"|"rest"|"recovery"|"cooldown" ("work" = "run"),
-       "distance_m": 400 | "duration_s": 120 | neither (= until lap press),
-       "pace": "3:35-3:45" (optional pace-alert range per km; "3:40" = +/-5 s),
-       "hr": "120-145" (optional heart-rate alert range in bpm; not with pace),
+       one amount: "distance_m": 400 | "duration_s": 120 | "calories": 300 |
+         "hr_below": 130 ("until HR drops below", bpm) | "hr_above": 150
+         ("until HR rises above") | "strokes": 250 (rowing) | "lengths": 8
+         (pool) | "jumps": 1000 (jump rope) | "laps": 8 (track) | "reps": 10
+         (strength); none = until the lap button is pressed,
+       at most one alert: "pace": "3:35-3:45" (runs; "3:40" = +/-5 s),
+         "hr": "120-145" (bpm), "hr_zone": 4, "cadence": "170-180" (runs/walks),
+         "speed": "15-25" (km/h, cycling), "rowing_spm": "20-35",
+         "power": "150-250" (W, e-bikes/newer cycling), or a percentage range
+         written "<anchor>-<low>-<high>": "pct_lthr": "170-95-105",
+         "pct_lt_pace": "4:32-95-105" (anchor pace; seconds also accepted), "pct_max_hr":
+         "185-70-80", "pct_reserve_hr": "130-70-80",
        "note": "optional text shown on the watch"}
     or a repeat block {"repeat": 8, "steps": [<steps>]} (not nestable).
-    sport: "outdoor_run" (default), "track_run", "outdoor_cycling" take
-    distance or time steps; "treadmill", "indoor_cycling", "indoor_fitness",
-    "core", "strength" take time steps; pace alerts are for runs only.
-    "strength" steps can also take "reps": 10 instead of a duration, and
-      "exercise": a name or id from search_exercises, "weight_kg": 42.5.
-    "pool_swim" steps take "lengths": 8 or "duration_s", and no alerts.
-    Strength, swim, cycling and core encodings are copied from a few
-    app-made templates: check the first one of each kind in the app."""
+    sport: see list_workout_sports for the full list and what each accepts.
+    Strength steps can also take "exercise": a name or id from
+    search_exercises, and one of "weight_kg": 42.5, "weight_lb": 100,
+    "weight_rm": 8, "weight_rpe": 8 or "bodyweight": true.
+    Steps take only amounts/alerts their sport supports; anything else is
+    rejected before the account is touched."""
     if if_exists not in {"skip", "replace", "add"}:
         raise ZeppError("if_exists must be one of skip, replace, add")
     day_ = _date(day, date.today())
